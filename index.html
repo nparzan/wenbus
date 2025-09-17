@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚌 Bus Arrival Checker</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .status {
+            text-align: center;
+            margin: 20px 0;
+            padding: 20px;
+            border-radius: 15px;
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+
+        .loading {
+            background: rgba(255, 255, 0, 0.2);
+            border: 2px solid #ffeb3b;
+        }
+
+        .success {
+            background: rgba(76, 175, 80, 0.2);
+            border: 2px solid #4caf50;
+        }
+
+        .error {
+            background: rgba(244, 67, 54, 0.2);
+            border: 2px solid #f44336;
+        }
+
+        .bus-info {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+
+        .bus-info h3 {
+            margin-top: 0;
+            color: #ffeb3b;
+        }
+
+        .bus-info p {
+            margin: 10px 0;
+            line-height: 1.6;
+        }
+
+        button {
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1.1em;
+            font-weight: bold;
+            width: 100%;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .timestamp {
+            text-align: center;
+            font-size: 0.9em;
+            opacity: 0.8;
+            margin-top: 20px;
+        }
+
+        .arrival-time {
+            font-size: 2em;
+            text-align: center;
+            margin: 20px 0;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🚌 Bus Arrival Checker</h1>
+
+        <div id="status" class="status loading">
+            Click "Check Bus" to get arrival information
+        </div>
+
+        <div id="busInfo" style="display: none;"></div>
+
+        <button id="checkBtn" onclick="checkBusArrival()">
+            🔄 Check Bus Line 608
+        </button>
+
+        <div id="timestamp" class="timestamp"></div>
+    </div>
+
+    <script>
+        // API URL for bus data
+        const BUS_API_URL = 'https://bus.gov.il/WebApi/api/passengerinfo/GetRealtimeBusLineListByBustop/39177/he/false';
+        const TARGET_SHILUT = '608';
+
+        function updateStatus(message, type = 'loading') {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+        }
+
+        function updateTimestamp() {
+            const timestampEl = document.getElementById('timestamp');
+            timestampEl.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
+        }
+
+        function formatBusInfo(busLine) {
+            const minutes = busLine.MinutesToArrival;
+            const minutesList = busLine.MinutesToArrivalList || [];
+            const company = busLine.CompanyHebrewName || busLine.CompanyName || 'Unknown';
+            const description = busLine.Description || 'Unknown route';
+
+            let timeDisplay = '';
+            let emoji = '';
+
+            if (minutes === 0) {
+                timeDisplay = 'Arriving NOW!';
+                emoji = '🚨';
+            } else if (minutes <= 2) {
+                timeDisplay = `${minutes} minute${minutes !== 1 ? 's' : ''} - Hurry!`;
+                emoji = '⚡';
+            } else if (minutes <= 5) {
+                timeDisplay = `${minutes} minutes`;
+                emoji = '🚌';
+            } else {
+                timeDisplay = `${minutes} minutes`;
+                emoji = '🕐';
+            }
+
+            const upcomingTimes = minutesList.length > 0
+                ? minutesList.slice(0, 3).join(', ') + ' min'
+                : 'No additional times available';
+
+            return `
+                <div class="arrival-time">
+                    ${emoji} ${timeDisplay}
+                </div>
+                <div class="bus-info">
+                    <h3>🚌 Bus Line 608</h3>
+                    <p><strong>Route:</strong> ${description}</p>
+                    <p><strong>Company:</strong> ${company}</p>
+                    <p><strong>Stop:</strong> בית חרושת טבע</p>
+                    <p><strong>Upcoming arrivals:</strong> ${upcomingTimes}</p>
+                </div>
+            `;
+        }
+
+        async function checkBusArrival() {
+            const checkBtn = document.getElementById('checkBtn');
+            const busInfoEl = document.getElementById('busInfo');
+
+            // Disable button and show loading
+            checkBtn.disabled = true;
+            checkBtn.textContent = '🔄 Loading...';
+            updateStatus('Fetching bus data...', 'loading');
+            busInfoEl.style.display = 'none';
+
+            try {
+                // Fetch bus data
+                const response = await fetch(BUS_API_URL);
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const busData = await response.json();
+
+                if (!Array.isArray(busData) || busData.length === 0) {
+                    throw new Error('No bus data received');
+                }
+
+                // Find bus line with target Shilut
+                const targetBus = busData.find(bus => bus.Shilut === TARGET_SHILUT);
+
+                if (!targetBus) {
+                    updateStatus(`Bus line ${TARGET_SHILUT} not found`, 'error');
+                    return;
+                }
+
+                // Display success
+                updateStatus('✅ Bus information retrieved successfully!', 'success');
+                busInfoEl.innerHTML = formatBusInfo(targetBus);
+                busInfoEl.style.display = 'block';
+                updateTimestamp();
+
+            } catch (error) {
+                console.error('Error fetching bus data:', error);
+
+                // Check if it's a CORS error
+                if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                    updateStatus('❌ CORS Error: Cannot access API directly from browser. Use the Python script instead.', 'error');
+                } else {
+                    updateStatus(`❌ Error: ${error.message}`, 'error');
+                }
+
+                busInfoEl.style.display = 'none';
+            } finally {
+                // Re-enable button
+                checkBtn.disabled = false;
+                checkBtn.textContent = '🔄 Check Bus Line 608';
+            }
+        }
+
+        // Auto-refresh every 30 seconds if data is displayed
+        setInterval(() => {
+            const busInfoEl = document.getElementById('busInfo');
+            if (busInfoEl.style.display !== 'none') {
+                checkBusArrival();
+            }
+        }, 30000);
+
+        // Initial load
+        window.addEventListener('load', () => {
+            updateStatus('Ready to check bus arrival times!', 'success');
+        });
+    </script>
+</body>
+
+</html>
